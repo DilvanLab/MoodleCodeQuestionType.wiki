@@ -10,4 +10,4 @@ This question type also uses Moodle's logger, creating an entry every time some 
 1. Extract the source code into your Moodle folder.
 2. Create the directory `/var/moodlecode/env` and make it writable by your apache user.
 3. (Optional but recommended) Change the value of `env::$secret` on `env.class.php` to a random alphanumeric string
-4. [Create an environment](Environment Configuration)
+4. [[Create an environment|Environment Configuration]]
