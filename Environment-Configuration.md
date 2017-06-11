@@ -13,84 +13,263 @@ Take a look at this example file:
 
 ```json
 {
-  "name": "Default Expected Output for C",
-  "action": {
-    "type": "docker",
-    "image": "mcl-c",
-    "copy": "*",
-    "copyTo": "/tmp/mclrun",
-    "commands": [
-      {
-      	  "cmd": "echo Input source code: && cat %answer.output.name && echo",
-      	  "output": ["log"]
-      },
-      {
-          "cmd": "gcc -Wall -o program %answer.output.name 2>&1",
-          "output": ["log", "feedback"]
-      },
-      "chmod 777 *",
-      {
-          "cmd": "echo Expected: && cat %expected.output.name",
-          "output": ["log"]
-      },
-      {
-          "cmd": "cat %input.output.name | ./program > output.txt",
-          "output": ["log"]
-      },
-      {
-          "cmd": "echo Program ouput: && cat output.txt",
-          "output": ["log", "feedback"]
-      },
-      {
-          "cmd": "cat output.txt | ./grader %expected.output.name 2>&1",
-          "output": ["log", "output"]
-      }
-    ]
-  },
-  "options": [
-    {
-      "type": "textarea",
-      "id": "expected",
-      "name": "Expected output",
-      "encode": "base64",
-      "output": {
-        "type": "file",
-        "name": "expected.txt"
-      }
-    },
-    {
-      "type": "textarea",
-      "id": "input",
-      "name": "Program input",
-      "encode": "base64",
-      "output": {
-        "type": "file",
-        "name": "input.txt"
-      }
-    }
-  ],
-  "inputs": [
-    {
-      "type": "editor",
-      "id": "answer",
-      "default": "I2luY2x1ZGUgPHN0ZGlvLmg+DQoNCmludCBtYWluKCkgew0KICAgIHJldHVybiAwOw0KfQ==",
-      "encode": "base64",
-      "lang": "c_cpp",
-      "output": {
-        "type": "file",
-        "name": "main.c",
-        "defaultName": "main.c"
-      }
-    }
-  ],
-  "validation": [
-    {
-      "id": "answer.output.name",
-      "type": "replace",
-      "exp": "/[^A-Za-z0-9.]/",
-      "replace": ""
-    }
-  ]
+	"name": "C Output",
+	"action": {
+		"grade": {
+			"type": "docker",
+			"image": "mcl-c",
+			"copy": "*",
+			"copyTo": "/tmp/mclrun",
+			"outputProcess": {
+				"function": "resultCompare",
+				"params": {
+					"model": "expected.output.value",
+					"response": "_output.output",
+					"feedback": "feedback.output.value"
+				}
+			},
+			"testCases": {
+				"method": false
+			},
+			"commands": [{
+					"cmd": "echo Input source code: && cat %answer.output.name && echo",
+					"output": [
+						"log"
+					]
+				}, {
+					"cmd": "gcc -Wall -o program %answer.output.name 2>&1",
+					"output": [
+						"log",
+						"feedback"
+					]
+				},
+				"chmod 777 *", {
+					"cmd": "cat %input.output.name | timeout 3 ./program > _output.txt",
+					"if:and": [{
+						"a": "%expected.output.type",
+						"operation": "=",
+						"b": "std"
+					}, {
+						"a": "%input.output.type",
+						"operation": "=",
+						"b": "std"
+					}],
+					"output": [
+						"log"
+					]
+				}, {
+					"cmd": "cat %input.output.name | timeout 3 ./program && cat %expected.output.name > _output.txt",
+					"if:and": [{
+						"a": "%expected.output.type",
+						"operation": "=",
+						"b": "file"
+					}, {
+						"a": "%input.output.type",
+						"operation": "=",
+						"b": "std"
+					}],
+					"output": [
+						"log"
+					]
+				}, {
+					"cmd": "timeout 3 ./program > _output.txt",
+					"if:and": [{
+						"a": "%expected.output.type",
+						"operation": "=",
+						"b": "std"
+					}, {
+						"a": "%input.output.type",
+						"operation": "=",
+						"b": "file"
+					}],
+					"output": [
+						"log"
+					]
+				}, {
+					"cmd": "timeout 3 ./program && cat %expected.output.name > _output.txt",
+					"if:and": [{
+						"a": "%expected.output.type",
+						"operation": "=",
+						"b": "file"
+					}, {
+						"a": "%input.output.type",
+						"operation": "=",
+						"b": "file"
+					}],
+					"output": [
+						"log"
+					]
+				}, {
+					"cmd": "cat _output.txt",
+					"output": [
+						"log",
+						"output"
+					]
+				}
+			]
+		},
+		"test": {
+			"type": "docker",
+			"image": "mcl-c",
+			"copy": "*",
+			"copyTo": "/tmp/mclrun",
+			"commands": [{
+					"cmd": "gcc -Wall -o program %answer.output.name 2>&1",
+					"output": [
+						"feedback"
+					]
+				},
+				"touch %testoutput.value",
+				"chmod 777 *",
+				"rm -rf %expected.output.name env.json grader",
+				{
+					"cmd": "cat %testinput.output.name | timeout 3 ./program > _output.txt",
+					"if:and": [{
+						"a": "%testoutput.selected",
+						"operation": "=",
+						"b": "std"
+					}, {
+						"a": "%testinput.output.type",
+						"operation": "=",
+						"b": "std"
+					}],
+					"output": [
+						"feedback"
+					]
+				}, {
+					"cmd": "cat %testinput.output.name | timeout 3 ./program && cat %testoutput.value > _output.txt",
+					"if:and": [{
+						"a": "%testoutput.selected",
+						"operation": "=",
+						"b": "file"
+					}, {
+						"a": "%testinput.output.type",
+						"operation": "=",
+						"b": "std"
+					}],
+					"output": [
+						"feedback"
+					]
+				}, {
+					"cmd": "timeout 3 ./program > _output.txt",
+					"if:and": [{
+						"a": "%testoutput.selected",
+						"operation": "=",
+						"b": "std"
+					}, {
+						"a": "%testinput.output.type",
+						"operation": "=",
+						"b": "file"
+					}],
+					"output": [
+						"feedback"
+					]
+				}, {
+					"cmd": "timeout 3 ./program && cat %testoutput.value > _output.txt",
+					"if:and": [{
+						"a": "%testoutput.selected",
+						"operation": "=",
+						"b": "file"
+					}, {
+						"a": "%testinput.output.type",
+						"operation": "=",
+						"b": "file"
+					}],
+					"output": [
+						"feedback"
+					]
+				}, {
+					"cmd": "cat _output.txt",
+					"output": [
+						"feedback"
+					]
+				}
+			]
+		}
+	},
+	"options": [{
+		"type": "textarea",
+		"id": "input",
+		"name": "Program input",
+		"encode": "base64",
+		"output": {
+			"type": "file",
+			"name": "input.txt"
+		}
+	}, {
+		"type": "textarea",
+		"id": "expected",
+		"name": "Expected output",
+		"encode": "base64",
+		"output": {
+			"type": "file",
+			"nofile": true,
+			"name": "expected.txt"
+		}
+	}, {
+		"type": "textarea",
+		"id": "feedback",
+		"name": "Test case feedback",
+		"default": "",
+		"desc": "Feedback given if this testcase isn't 100% correct",
+		"encode": "plain",
+		"lang": "plain",
+		"nofile": true,
+		"output": {
+			"value": ""
+		}
+	}],
+	"inputs": [{
+		"type": "editor",
+		"id": "answer",
+		"name": "Answer",
+		"default": "I2luY2x1ZGUgPHN0ZGlvLmg+DQoNCmludCBtYWluKCkgew0KICAgIHJldHVybiAwOw0KfQ==",
+		"encode": "base64",
+		"lang": "c_cpp",
+		"nofile": true,
+		"output": {
+			"type": "file",
+			"name": "main.c",
+			"defaultName": "main.c"
+		}
+	}, {
+		"type": "editor",
+		"id": "testinput",
+		"name": "Test input",
+		"desc": "Shown to the student when answering the question. Used for testing the program.",
+		"default": "",
+		"encode": "base64",
+		"lang": "plain",
+		"output": {
+			"type": "std",
+			"name": "Input"
+		}
+	}, {
+		"type": "textselect",
+		"id": "testoutput",
+		"name": "Test output",
+		"desc": "How the output from the program is read. File will read the file and cat to the student. Stdout will show the output from the program.",
+		"encode": "plain",
+		"value": "output.txt",
+		"selected": "std",
+		"hidden": true,
+		"list": [
+			{
+				"label": "File",
+				"value": "file"
+			},
+			{
+				"label": "stdout",
+				"value": "std"
+			}
+		]
+	}],
+	"validation": [{
+		"id": "answer.output.name",
+		"type": "replace",
+		"exp": "/[^A-Za-z0-9.]/",
+		"replace": ""
+	}]
 }
 ```
 
@@ -98,8 +277,9 @@ This environment configuration copies and runs a source file written in `c`, and
 
 The fields in this file are:
 * **`name`** - string containing a descriptive name for this environment. This will be displayed on the environment selection box on the question page.
-* **`action`** - Object or string. If a string is given, this command will be run on the host (not recommended). If a object is given:
-  * **`type`** - string. Only supported value is `"docker"`
+* **`action`** - Object. Must contain two properties: "grade" and "test". The first is run when the student submits the question for grading, processes it and returns a score. The second one is run when the "Run" button is pressed in the interface, providing the output to the student. 
+* **`action.(grade|test)`** - Object or string. If a string is given, this command will be run on the host (not recommended). If an object is given:
+  * **`type`** - string. The only supported value is `"docker"`
   * **`image`** - string. The docker image that will be run.
   * **`copy`** - `"*"` or array. List of files to be copied, relative to the environment root, or `"*"` to copy all.
   * **`copyTo`** - string. The directory on the docker machine where these files will be copied to. It gets created if it doesn't exist.
@@ -109,6 +289,11 @@ The fields in this file are:
       * **`output`** - passed to the tag parser.
       * **`log`** - added to the log
       * **`feedback`** - added to the student's feedback and displayed after the question is corrected.
+    * **`if:and`** **optional** - array. Condition for this command to execute. Operands can use % values to get dynamic values. 
+      * **`a`** - first operand
+      * **`operation`** - comparator function. Can be "=" or "!="
+      * **`b`** - second operand
+
   * **`options`** - array. List of configuration fields. These are used to setup inputs and outputs for question instances.
     * **`type`** - string. Currently, only `"textarea"`
     * **`id`** - string. A unique id that represents this field.
